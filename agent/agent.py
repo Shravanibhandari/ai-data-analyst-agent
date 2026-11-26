@@ -14,7 +14,7 @@ import pandas as pd
 from agent.llm import MODEL, get_client
 from agent.profiler import profile_dataframe, profile_to_text
 from agent.sandbox import run_python
-
+from groq import BadRequestError
 SYSTEM_PROMPT = """You are an expert data analyst agent.
 You are given a PROFILE of a dataset (not the full data). The data is available to your tools:
 - run_python: pandas DataFrame named `df` is already loaded. Always print() what you want to see.
@@ -91,12 +91,25 @@ def run_agent(question: str, csv_path: str, max_steps: int = 8, verbose: bool = 
     steps = []
 
     for step in range(1, max_steps + 1):
-        reply = client.chat.completions.create(
-            model=MODEL, messages=messages, tools=TOOLS,
-            tool_choice="auto", temperature=0.1, max_tokens=2000,
-        )
+        try:
+            reply = client.chat.completions.create(
+                model=MODEL, messages=messages, tools=TOOLS,
+                tool_choice="auto", temperature=0.1, max_tokens=4000,
+            )
+        except BadRequestError as e:
+            # Model produced a broken tool call (invalid JSON): ask it to retry.
+            if "tool_use_failed" in str(e):
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "Your last tool call was invalid JSON. Call the tool again with "
+                        "SHORT, simple code (max 10 lines), one task per call, and avoid "
+                        "special characters in strings."
+                    ),
+                })
+                continue
+            raise
         msg = reply.choices[0].message
-
         # No tool call -> the AI is done.
         if not msg.tool_calls:
             return msg.content, steps

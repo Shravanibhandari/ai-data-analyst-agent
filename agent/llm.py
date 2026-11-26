@@ -1,7 +1,7 @@
 """llm.py - the ONE place that talks to Groq.
 
-Why a separate file? If you ever switch provider (Anthropic, OpenAI...), you only
-change this file. The rest of the project does not care who the "brain" is.
+Why a separate file? If you ever switch provider, you only change this file.
+The rest of the project does not care who the "brain" is.
 """
 import os
 
@@ -12,7 +12,7 @@ load_dotenv()  # reads GROQ_API_KEY (and GROQ_MODEL) from the hidden .env file
 
 # Model name comes from .env so you can change it without editing code.
 # Current model names: https://console.groq.com/docs/models
-MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
 
 def get_client() -> Groq:
@@ -25,16 +25,18 @@ def get_client() -> Groq:
     return Groq(api_key=key)
 
 
-def ask(prompt: str, system: str = "You are a helpful data analyst.") -> str:
-    """Simple one-shot question -> answer. Used in Phase 2 (no tools yet)."""
+def chat(messages: list, temperature: float = 0.1, max_tokens: int = 2500) -> str:
+    """Send a full message list, get the reply text. Used when we need several turns (Phase 5)."""
     client = get_client()
     reply = client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.2,
+        model=MODEL, messages=messages, temperature=temperature, max_tokens=max_tokens,
+    )
+    return reply.choices[0].message.content or ""
+
+
+def ask(prompt: str, system: str = "You are a helpful data analyst.") -> str:
+    """Simple one-shot question -> answer (Phase 2)."""
+    return chat(
+        [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         max_tokens=1200,
     )
-    return reply.choices[0].message.content
